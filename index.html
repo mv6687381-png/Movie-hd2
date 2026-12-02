@@ -1,0 +1,361 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Movie HD - Premium Movie Library</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#090812;color:white;font-family:Arial,sans-serif}
+header{background:#171225;padding:22px 12px;text-align:center;border-bottom:3px solid #914cff}
+.logo{font-size:32px;font-weight:900;color:#bc8aff}
+.logo span{color:white}
+header p{color:#aaa;margin-top:7px}
+nav{display:flex;justify-content:center;gap:10px;padding:14px;background:#171225;flex-wrap:wrap}
+button{border:0;border-radius:8px;padding:12px 15px;background:#793ce4;color:white;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5}
+.search{display:flex;gap:8px;padding:15px}
+input,select,textarea{width:100%;padding:13px;border:1px solid #55406e;background:#201a2e;color:white;border-radius:8px;margin:6px 0}
+.search input{flex:1;min-width:0}
+.heading{padding:15px;background:#211831;color:#d4aaff;border-left:5px solid #974cff;margin-top:14px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;padding:12px}
+.option{background:#211a30;border:1px solid #423151;border-radius:8px;text-align:center;padding:13px 4px;font-size:13px;cursor:pointer}
+.option.active{background:#793ce4;border-color:#bd91ff}
+#movies{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px}
+.card{background:#191523;border:1px solid #392849;border-radius:10px;overflow:hidden}
+.card img{width:100%;height:190px;object-fit:cover;background:#292238}
+.info{padding:10px}
+.info h3{font-size:15px;margin-bottom:7px}
+.info p{font-size:12px;color:#bbb;margin-bottom:9px}
+.tag{color:#d4adff;font-size:11px;margin-bottom:10px}
+.download{display:block;background:#783de0;color:white;text-align:center;padding:11px;text-decoration:none;border-radius:7px;font-size:13px;font-weight:bold}
+#admin,#loginBox{display:none;margin:15px;background:#191523;padding:15px;border:1px solid #8050bb;border-radius:10px}
+#admin h2,#loginBox h2{color:#c49aff;margin-bottom:10px}
+#admin button,#loginBox button{width:100%;margin-top:10px}
+#status,#authStatus{color:#9bffbc;margin-top:10px;overflow-wrap:anywhere}
+.empty{text-align:center;color:#aaa;padding:35px;grid-column:1/-1}
+.small{font-size:12px;color:#aaa;line-height:1.5;margin-top:10px}
+footer{text-align:center;padding:25px;background:#171225;color:#aaa;margin-top:25px}
+@media(min-width:700px){
+#movies{grid-template-columns:repeat(4,1fr)}
+.grid{grid-template-columns:repeat(4,1fr)}
+.card img{height:240px}
+}
+</style>
+</head>
+<body>
+
+<header>
+ <div class="logo">MOVIE <span>HD</span> 🎬</div>
+ <p>All Languages • Movies • Web Series</p>
+</header>
+
+<nav>
+ <button onclick="home()">HOME</button>
+ <button onclick="showLogin()">ADMIN LOGIN</button>
+ <button id="logoutBtn" onclick="logout()" style="display:none">LOGOUT</button>
+</nav>
+
+<div id="loginBox">
+ <h2>🔐 MOVIE HD ADMIN LOGIN</h2>
+ <input id="adminEmail" type="email" placeholder="Admin Email">
+ <input id="adminPassword" type="password" placeholder="Admin Password">
+ <button onclick="emailLogin()">LOGIN</button>
+ <p id="authStatus"></p>
+</div>
+
+<div class="search">
+ <input id="search" placeholder="Search Movies..." oninput="render()">
+ <button onclick="render()">SEARCH</button>
+</div>
+
+<h3 class="heading">🌍 SELECT LANGUAGE</h3>
+<div class="grid" id="languages"></div>
+
+<h3 class="heading">🎞️ SELECT CATEGORY</h3>
+<div class="grid" id="categories"></div>
+
+<h3 class="heading" id="heading">🔥 LATEST MOVIES</h3>
+<div id="movies"><div class="empty">Loading movies...</div></div>
+
+<div id="admin">
+ <h2>🔐 MOVIE HD ADMIN PANEL</h2>
+ <p class="small">Admin account verified. Add only movies and download links you are authorized to distribute.</p>
+
+ <input id="movieName" placeholder="Movie Name">
+
+ <select id="movieLanguage">
+ <option>Hindi</option><option>English</option>
+ <option>Gujarati</option><option>Tamil</option>
+ <option>Telugu</option><option>Malayalam</option>
+ <option>Kannada</option><option>Punjabi</option>
+ <option>Bengali</option><option>Japanese</option>
+ <option>Korean</option><option>Marathi</option>
+ </select>
+
+ <select id="movieCategory"></select>
+ <input id="moviePoster" placeholder="Poster Image URL (https://...)">
+ <textarea id="movieDescription" placeholder="Movie Description"></textarea>
+ <input id="movieLink" placeholder="Authorized Download URL (https://...)">
+
+ <button onclick="addMovie()">+ ADD MOVIE</button>
+ <p id="status"></p>
+</div>
+
+<footer>
+ <h2 style="color:#bb8aff">MOVIE HD 🎬</h2>
+ <p style="margin-top:8px">Your Personal Movie Library</p>
+ <p style="margin-top:8px">© Movie HD</p>
+</footer>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
+<script>
+const firebaseConfig = {
+ apiKey: "AIzaSyBJWLWOWEUlUg4WWu-9wU22RHr9mVuttIs",
+ authDomain: "movie-hd-40028.firebaseapp.com",
+ projectId: "movie-hd-40028",
+ storageBucket: "movie-hd-40028.firebasestorage.app",
+ messagingSenderId: "397953208276",
+ appId: "1:397953208276:web:dfa0366c45fecf03dc5041"
+};
+
+// Your Firebase Admin UID
+const ADMIN_UID = "YWVayKJBi0Nubm44maS2zfn5koG2";
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+const languages=[
+"All","Hindi","English","Gujarati","Tamil","Telugu",
+"Malayalam","Kannada","Punjabi","Bengali",
+"Japanese","Korean","Marathi"
+];
+
+const categories=[
+"All","Animation Movies","Bollywood Movies",
+"Hollywood Movies","South Indian Movies",
+"Hindi Dubbed Movies","Web Series","Marvel Movies",
+"Punjabi Movies","Gujarati Movies","Trending Movies",
+"Latest Movies"
+];
+
+let selectedLanguage="All";
+let selectedCategory="All";
+let movies=[];
+let currentUser=null;
+let unsubscribeMovies=null;
+
+function setup(){
+ document.getElementById("languages").innerHTML=languages.map(x=>
+ `<div class="option ${x==="All"?"active":""}" onclick="chooseLanguage('${x}',this)">${x}</div>`
+ ).join("");
+
+ document.getElementById("categories").innerHTML=categories.map(x=>
+ `<div class="option ${x==="All"?"active":""}" onclick="chooseCategory('${x}',this)">${x}</div>`
+ ).join("");
+
+ document.getElementById("movieCategory").innerHTML=
+ categories.filter(x=>x!=="All").map(x=>`<option>${x}</option>`).join("");
+
+ render();
+}
+
+function escapeHTML(value){
+ return String(value??"").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",
+ '"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+function safeURL(value){
+ try{
+ const u=new URL(value);
+ return ["https:","http:"].includes(u.protocol)?u.href:"";
+ }catch(e){return "";}
+}
+
+function chooseLanguage(x,el){
+ selectedLanguage=x;
+ document.querySelectorAll("#languages .option").forEach(a=>a.classList.remove("active"));
+ el.classList.add("active");
+ render();
+}
+
+function chooseCategory(x,el){
+ selectedCategory=x;
+ document.querySelectorAll("#categories .option").forEach(a=>a.classList.remove("active"));
+ el.classList.add("active");
+ render();
+}
+
+function render(){
+ const q=document.getElementById("search").value.toLowerCase();
+
+ const filtered=movies.filter(m=>
+ (selectedLanguage==="All"||m.language===selectedLanguage)&&
+ (selectedCategory==="All"||m.category===selectedCategory)&&
+ String(m.name||"").toLowerCase().includes(q)
+ );
+
+ document.getElementById("heading").innerText=
+ selectedLanguage==="All"?"🔥 LATEST MOVIES":"🎬 "+selectedLanguage+" MOVIES";
+
+ const box=document.getElementById("movies");
+
+ if(!filtered.length){
+ box.innerHTML='<div class="empty">🎬 No Movies Available Yet</div>';
+ return;
+ }
+
+ box.innerHTML=filtered.map(m=>{
+ const poster=safeURL(m.poster)||"https://placehold.co/400x550/211832/ffffff?text=MOVIE+HD";
+ const link=safeURL(m.link);
+
+ return `<article class="card">
+ <img src="${escapeHTML(poster)}" alt="${escapeHTML(m.name)}"
+ onerror="this.src='https://placehold.co/400x550/211832/ffffff?text=MOVIE+HD'">
+ <div class="info">
+ <h3>${escapeHTML(m.name)}</h3>
+ <div class="tag">${escapeHTML(m.language)} • ${escapeHTML(m.category)}</div>
+ <p>${escapeHTML(m.description)}</p>
+ ${link?`<a class="download" href="${escapeHTML(link)}" target="_blank" rel="noopener noreferrer">⬇ DOWNLOAD</a>`:""}
+ </div></article>`;
+ }).join("");
+}
+
+function showLogin(){
+ document.getElementById("loginBox").style.display="block";
+ document.getElementById("loginBox").scrollIntoView({behavior:"smooth"});
+}
+
+async function emailLogin(){
+ const email=document.getElementById("adminEmail").value.trim();
+ const password=document.getElementById("adminPassword").value;
+ const status=document.getElementById("authStatus");
+
+ if(!email||!password){
+ status.innerText="Email और Password दोनों डालें।";
+ return;
+ }
+
+ try{
+ status.innerText="Login हो रहा है...";
+ await auth.signInWithEmailAndPassword(email,password);
+ status.innerText="Login successful!";
+ }catch(error){
+ status.innerText="Login Error: "+error.message;
+ }
+}
+
+auth.onAuthStateChanged(user=>{
+ currentUser=user;
+
+ const isAdmin=!!user&&user.uid===ADMIN_UID;
+
+ document.getElementById("logoutBtn").style.display=user?"inline-block":"none";
+ document.getElementById("admin").style.display=isAdmin?"block":"none";
+
+ if(user){
+ document.getElementById("loginBox").style.display="block";
+ document.getElementById("authStatus").innerText=isAdmin?
+ "Admin login successful!":"यह अकाउंट Admin नहीं है।";
+ }else{
+ document.getElementById("loginBox").style.display="none";
+ document.getElementById("authStatus").innerText="";
+ }
+
+ if(unsubscribeMovies)unsubscribeMovies();
+
+ // Public movie listing
+ unsubscribeMovies=db.collection("movies").onSnapshot(snapshot=>{
+ movies=snapshot.docs.map(doc=>({id:doc.id,...doc.data()}));
+ movies.sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+ render();
+ },error=>{
+ document.getElementById("movies").innerHTML=
+ '<div class="empty">Movies load नहीं हो पाईं। Firestore Rules जाँचें।</div>';
+ console.error(error);
+ });
+});
+
+async function logout(){
+ try{
+ await auth.signOut();
+ document.getElementById("adminPassword").value="";
+ }catch(e){
+ alert(e.message);
+ }
+}
+
+async function addMovie(){
+ if(!currentUser||currentUser.uid!==ADMIN_UID){
+ alert("Admin permission नहीं है।");
+ return;
+ }
+
+ const name=document.getElementById("movieName").value.trim();
+ const posterInput=document.getElementById("moviePoster").value.trim();
+ const linkInput=document.getElementById("movieLink").value.trim();
+ const description=document.getElementById("movieDescription").value.trim();
+
+ const link=safeURL(linkInput);
+ const poster=posterInput?
+ safeURL(posterInput):
+ "https://placehold.co/400x550/211832/ffffff?text=MOVIE+HD";
+
+ if(!name||!link){
+ alert("Movie name और valid download URL डालें।");
+ return;
+ }
+
+ if(posterInput&&!poster){
+ alert("Valid poster URL डालें।");
+ return;
+ }
+
+ const movie={
+ name:name,
+ language:document.getElementById("movieLanguage").value,
+ category:document.getElementById("movieCategory").value,
+ poster:poster,
+ description:description,
+ link:link,
+ createdAt:firebase.firestore.FieldValue.serverTimestamp()
+ };
+
+ try{
+ await db.collection("movies").add(movie);
+ document.getElementById("status").innerText="Movie online save हो गई!";
+
+ ["movieName","moviePoster","movieLink","movieDescription"].forEach(id=>{
+ document.getElementById(id).value="";
+ });
+ }catch(error){
+ document.getElementById("status").innerText="Upload Error: "+error.message;
+ }
+}
+
+function home(){
+ selectedLanguage="All";
+ selectedCategory="All";
+ document.getElementById("search").value="";
+
+ document.querySelectorAll(".option").forEach(el=>{
+ el.classList.remove("active");
+ if(el.innerText==="All")el.classList.add("active");
+ });
+
+ document.getElementById("admin").style.display="none";
+ render();
+ window.scrollTo({top:0,behavior:"smooth"});
+}
+
+setup();
+</script>
+</body>
+</html>
